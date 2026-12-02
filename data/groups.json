@@ -116,7 +116,7 @@
     "name": "尊一品 ZUNYIPIN",
     "desc": "旗下品牌 KingZone、TESLACIGS、Vabeen、Ziggiys。",
     "url": "https://www.kingzonetech.com/home",
-    "logo": "logos/group_4.png",
+    "logo": "logos/brand_379.png",
     "sub_brands": [
       {
         "name": "KingZone",
@@ -171,7 +171,7 @@
   },
   {
     "id": 6,
-    "name": "斯科尔科技 SKE",
+    "name": "斯科尔 SKE",
     "desc": "深圳斯科尔，SKE Crystal 系列为英国畅销一次性产品，另有 Sikary、MEMERS 等品牌。",
     "url": "https://www.sikaryofficial.com/",
     "logo": "logos/brand_614.png",
