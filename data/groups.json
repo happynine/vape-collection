@@ -171,7 +171,7 @@
   },
   {
     "id": 6,
-    "name": "斯科尔 SKE",
+    "name": "斯科尔科技 SKE",
     "desc": "深圳斯科尔，SKE Crystal 系列为英国畅销一次性产品，另有 Sikary、MEMERS 等品牌。",
     "url": "https://www.sikaryofficial.com/",
     "logo": "logos/brand_614.png",
@@ -338,7 +338,7 @@
     "name": "合元集团",
     "desc": "深圳合元，电子雾化 ODM/OEM 大厂，自有品牌包括 BECO 等。",
     "url": "https://becovape.com/",
-    "logo": "logos/brand_31.png",
+    "logo": "logos/group_12.png",
     "sub_brands": [
       {
         "name": "BECO",
