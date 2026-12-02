@@ -608,7 +608,14 @@
       const did = (window.VapeDB && VapeDB.getDeviceId) ? VapeDB.getDeviceId() : '';
       const short = did ? did.slice(0, 10) : '—';
       el.innerHTML = `<span>本机 <code class="text-gray-300">${short}</code></span><span class="text-gray-600">检查中…</span>`;
-      const r = await VapeDB.listDevices();
+      let r = null;
+      try { r = await VapeDB.listDevices(); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+      if (!r || r.ok === false) {
+        el.innerHTML = `<span>本机 <code class="text-gray-300">${short}</code></span>
+          <span class="text-amber-400">云端没连上，排除名单读不到（${(r && r.error) || '网络异常'}）</span>
+          <button onclick="renderOwnerDevice()" class="underline underline-offset-2 text-gray-400 hover:text-white">重试</button>`;
+        return;
+      }
       const list = (r && r.devices) || [];
       const mine = list.find(d => String(d.did) === String(did));
       const tag = mine
@@ -627,6 +634,7 @@
 
     async function toggleOwnerDevice() {
       const did = VapeDB.getDeviceId();
+      if (!did) { showToast('这台浏览器禁用了本地存储，无法生成本机标识'); return; }
       const r0 = await VapeDB.listDevices();
       const mine = ((r0 && r0.devices) || []).find(d => String(d.did) === String(did));
       let pass = 'funan';
