@@ -532,13 +532,62 @@
     try { v ? localStorage.setItem('vape_owner', '1') : localStorage.removeItem('vape_owner'); } catch {}
   }
 
+  // 持久设备 ID：换网络 / 换 IP 不变，用来在云端标记"这台电脑算本人"
+  function getDeviceId() {
+    try {
+      let d = localStorage.getItem('vape_did');
+      if (!d || !/^[a-z0-9]{8,32}$/i.test(d)) {
+        d = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem('vape_did', d);
+      }
+      return d;
+    } catch { return ''; }
+  }
+
+  function deviceLabel() {
+    const ua = navigator.userAgent || '';
+    let os = '未知设备';
+    if (/Windows/i.test(ua)) os = 'Windows';
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = 'Mac';
+    else if (/Android/i.test(ua)) os = 'Android';
+    else if (/iPhone|iPad|iOS/i.test(ua)) os = 'iOS';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+    let br = '浏览器';
+    if (/Edg\//i.test(ua)) br = 'Edge';
+    else if (/Chrome\//i.test(ua)) br = 'Chrome';
+    else if (/Safari\//i.test(ua)) br = 'Safari';
+    else if (/Firefox\//i.test(ua)) br = 'Firefox';
+    return os + ' · ' + br;
+  }
+
+  function claimDevice(pass) {
+    if (!CLOUD_WRITE) return Promise.resolve({ ok: false, error: 'no_worker' });
+    return postWorker({
+      action: 'claim_device',
+      did: getDeviceId(),
+      label: deviceLabel(),
+      ua: (navigator.userAgent || '').slice(0, 200),
+      pass: pass || '',
+    });
+  }
+
+  function releaseDevice(pass) {
+    if (!CLOUD_WRITE) return Promise.resolve({ ok: false, error: 'no_worker' });
+    return postWorker({ action: 'release_device', did: getDeviceId(), pass: pass || '' });
+  }
+
+  function listDevices() {
+    if (!CLOUD_WRITE) return Promise.resolve({ ok: false, error: 'no_worker', devices: [] });
+    return postWorker({ action: 'devices' }).catch(e => ({ ok: false, error: String(e.message || e), devices: [] }));
+  }
+
   // 每次会话上报一次访问（不含任何个人身份信息，仅 IP 归属地 + UA 哈希）
   function trackVisit() {
     if (!CLOUD_WRITE) return Promise.resolve();
     try {
       if (sessionStorage.getItem('vape_tracked_v2') === '1') return Promise.resolve();
     } catch {}
-    return postWorker({ action: 'track', self: isOwner(), path: location.pathname })
+    return postWorker({ action: 'track', self: isOwner(), did: getDeviceId(), path: location.pathname })
       .then(d => {
         if (d && d.ok) {
           try { sessionStorage.setItem('vape_tracked_v2', '1'); } catch {}
@@ -636,6 +685,7 @@
     isCloudEnabled, isCloudOk, getPendingCount,
     reloadAll, flushPending, pendingLocalCount, getFailedDatasets: failedDatasets,
     trackVisit, fetchStats, isOwner, setOwner, pingWorker,
+    getDeviceId, deviceLabel, claimDevice, releaseDevice, listDevices,
     updateStatusUI, getLoadInfo, cloudInfo
   };
 })();

@@ -204,6 +204,15 @@ async function ensureSchema(db) {
          PRIMARY KEY (day, kind, vid)
        )`,
     ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS owner_devices (
+         did TEXT PRIMARY KEY,
+         label TEXT NOT NULL DEFAULT '',
+         ua TEXT NOT NULL DEFAULT '',
+         created_at INTEGER NOT NULL DEFAULT 0,
+         last_seen INTEGER NOT NULL DEFAULT 0
+       )`,
+    ),
   ]);
   schemaReady = true;
 }
@@ -223,11 +232,23 @@ async function trackVisit(request, env, body) {
   if (country === 'CN' && region) region = CN_PROVINCE[region] || region;
   if (country === 'CN' && !region && cf.regionCode) region = CN_PROVINCE[cf.regionCode] || cf.regionCode;
 
-  const self = !!body.self;
+  let self = !!body.self;
   const day = bjDay();
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const did = String(body.did || '').slice(0, 64);
 
   await ensureSchema(db);
+
+  // 设备白名单优先：这台设备被标记过"排除自己"，换 IP / 换网络仍然算本人
+  if (did) {
+    try {
+      const row = await db.prepare(`SELECT did FROM owner_devices WHERE did = ?`).bind(did).first();
+      if (row) {
+        self = true;
+        await db.prepare(`UPDATE owner_devices SET last_seen = ? WHERE did = ?`).bind(Date.now(), did).run();
+      }
+    } catch {}
+  }
 
   const rows = [['pv', '']];
   if (self) rows.push(['self', '']);
@@ -504,6 +525,41 @@ export default {
   },
 };
 
+async function deviceAction(env, body) {
+  const db = getDb(env);
+  if (!db) return json({ ok: false, error: 'db_unavailable' }, 503);
+  await ensureSchema(db);
+
+  const did = String(body.did || '').slice(0, 64);
+
+  if (body.action === 'devices') {
+    const r = await db.prepare(
+      `SELECT did, label, ua, created_at, last_seen FROM owner_devices ORDER BY created_at DESC LIMIT 50`,
+    ).all();
+    return json({ ok: true, devices: r.results || [] });
+  }
+
+  const pass = String(body.pass || '');
+  if (pass !== (env.ADMIN_PASS || 'funan')) return json({ ok: false, error: 'bad_pass' }, 403);
+
+  if (body.action === 'claim_device') {
+    if (!did) return json({ ok: false, error: 'no_did' }, 400);
+    const now = Date.now();
+    await db.prepare(
+      `INSERT INTO owner_devices (did, label, ua, created_at, last_seen) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(did) DO UPDATE SET label = excluded.label, ua = excluded.ua, last_seen = excluded.last_seen`,
+    ).bind(did, String(body.label || '').slice(0, 60), String(body.ua || '').slice(0, 200), now, now).run();
+    return json({ ok: true, did });
+  }
+
+  if (body.action === 'release_device') {
+    await db.prepare(`DELETE FROM owner_devices WHERE did = ?`).bind(did).run();
+    return json({ ok: true });
+  }
+
+  return json({ ok: false, error: 'unknown_action' }, 400);
+}
+
 async function handle(request, env) {
     const origin = request.headers.get('Origin') || '';
     if (origin && origin !== ALLOW_ORIGIN) {
@@ -541,6 +597,9 @@ async function handle(request, env) {
       return json({ ok: true, db: !!getDb(env), db_mode: env.DB ? 'binding' : (getDb(env) ? 'rest' : 'none'), ts: Date.now() });
     }
     if (body.action === 'track') return await trackVisit(request, env, body);
+    if (body.action === 'devices' || body.action === 'claim_device' || body.action === 'release_device') {
+      return await deviceAction(env, body);
+    }
     if (body.action === 'cloudinfo') return await cloudInfo(env);
     if (body.action === 'stats') return await readStats(env, body);
     if (body.action !== 'commit') {

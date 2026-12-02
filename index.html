@@ -219,11 +219,12 @@
         </label>
         <button onclick="loadStats()" class="px-3 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-medium hover:bg-blue-600 transition">刷新</button>
       </div>
+      <div id="ownerDeviceRow" class="mb-3 text-[11px] text-gray-400 flex flex-wrap items-center gap-2"></div>
       <div id="statsBody" class="space-y-4 text-sm text-gray-300">
         <p class="text-gray-500 text-center py-8">加载中…</p>
       </div>
       <div id="cloudInfoBox" class="mt-3 pt-3 border-t border-white/10"></div>
-      <p class="text-[11px] text-gray-500 mt-4">口径：按北京时间切日；访问量＝页面打开次数，访客数＝按 IP+浏览器指纹去重；地区依据 IP 归属地。</p>
+      <p class="text-[11px] text-gray-500 mt-4">口径：按北京时间切日；访问量＝页面打开次数，访客数＝按 IP+浏览器指纹去重；地区依据 IP 归属地。本人判定＝这台设备在排除名单里（或本机登录过后台），与 IP 无关，换网络同样生效。</p>
     </div>
   </div>
 
@@ -597,6 +598,54 @@
         for (let i = y; i >= y - 5; i--) ys.add(new Option(String(i), String(i)));
       }
       setStatsRange(statsRange);
+      renderOwnerDevice();
+    }
+
+    // ===== 排除本机（跨网络 / 跨 IP 生效，靠持久设备 ID，不靠 IP）=====
+    async function renderOwnerDevice() {
+      const el = document.getElementById('ownerDeviceRow');
+      if (!el) return;
+      const did = (window.VapeDB && VapeDB.getDeviceId) ? VapeDB.getDeviceId() : '';
+      const short = did ? did.slice(0, 10) : '—';
+      el.innerHTML = `<span>本机 <code class="text-gray-300">${short}</code></span><span class="text-gray-600">检查中…</span>`;
+      const r = await VapeDB.listDevices();
+      const list = (r && r.devices) || [];
+      const mine = list.find(d => String(d.did) === String(did));
+      const tag = mine
+        ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">本机已排除</span>`
+        : `<span class="px-1.5 py-0.5 rounded bg-white/5 text-gray-400 border border-white/10">本机未排除</span>`;
+      const btn = mine
+        ? `<button onclick="toggleOwnerDevice()" class="underline underline-offset-2 text-gray-400 hover:text-white">取消排除</button>`
+        : `<button onclick="toggleOwnerDevice()" class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/30 transition">排除这台电脑</button>`;
+      const others = list.filter(d => String(d.did) !== String(did));
+      const cnt = list.length ? `共 ${list.length} 台设备在排除名单` : '点一下，这台电脑换 IP、换网络都不会被统计';
+      const otherList = others.length
+        ? `<span class="text-gray-600">（其他：${others.slice(0, 3).map(d => (d.label || d.did.slice(0, 6))).join('、')}${others.length > 3 ? '…' : ''}）</span>`
+        : '';
+      el.innerHTML = `<span>本机 <code class="text-gray-300">${short}</code></span>${tag}${btn}<span class="text-gray-600">${cnt}</span>${otherList}`;
+    }
+
+    async function toggleOwnerDevice() {
+      const did = VapeDB.getDeviceId();
+      const r0 = await VapeDB.listDevices();
+      const mine = ((r0 && r0.devices) || []).find(d => String(d.did) === String(did));
+      let pass = 'funan';
+      if (!isAuthenticated) {
+        const p = prompt('请输入管理密码：');
+        if (!p) return;
+        pass = p;
+      }
+      const r = mine ? await VapeDB.releaseDevice(pass) : await VapeDB.claimDevice(pass);
+      if (r && r.ok) {
+        VapeDB.setOwner(!mine);
+        showToast(mine ? '已取消排除，这台电脑的访问会重新计入统计' : '已排除这台电脑，换 IP 也不会被统计');
+        renderOwnerDevice();
+        loadStats();
+      } else if (r && r.error === 'bad_pass') {
+        showToast('密码不对');
+      } else {
+        showToast('操作失败：' + ((r && r.error) || '云端没连上'));
+      }
     }
 
     function closeStats() {
