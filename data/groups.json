@@ -203,7 +203,7 @@
     "name": "爱奇迹 Heaven Gifts",
     "desc": "从贸易平台转型为品牌商，拥有 ELFBAR 与 LOST MARY 两大全球一次性雾化品牌。",
     "url": "https://www.heavengifts.com/",
-    "logo": "logos/brand_160.png",
+    "logo": "https://www.heavengifts.com/static/images/web/logo_green.svg",
     "sub_brands": [
       {
         "name": "ELFBAR",
