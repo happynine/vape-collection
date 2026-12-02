@@ -685,10 +685,12 @@
         <div class="rounded-xl bg-white/5 border border-white/10 p-3 text-center">
           <div class="text-2xl font-bold text-white tabular-nums">${d.pv}</div>
           <div class="text-[11px] text-gray-400 mt-1">访问量（PV）</div>
+          ${d.excluded && d.pvAll ? `<div class="text-[10px] text-gray-500 mt-0.5">总 ${d.pvAll} · 本人 ${d.selfPv}</div>` : ''}
         </div>
         <div class="rounded-xl bg-white/5 border border-white/10 p-3 text-center">
           <div class="text-2xl font-bold text-white tabular-nums">${d.uv}</div>
           <div class="text-[11px] text-gray-400 mt-1">访客数（UV）</div>
+          ${d.excluded && d.uvAll ? `<div class="text-[10px] text-gray-500 mt-0.5">总 ${d.uvAll} · 本人 ${d.selfUv}</div>` : ''}
         </div>
         <div class="rounded-xl bg-white/5 border border-white/10 p-3 text-center" title="区间内首次到访、此前从未访问过的访客">
           <div class="text-2xl font-bold text-emerald-300 tabular-nums">${d.newUv ?? 0}</div>
@@ -696,7 +698,7 @@
         </div>
         <div class="rounded-xl bg-white/5 border border-white/10 p-3 text-center">
           <div class="text-2xl font-bold text-white tabular-nums">${d.excluded ? d.selfPv : 0}</div>
-          <div class="text-[11px] text-gray-400 mt-1">${d.excluded ? '已排除本人访问' : '本人访问未排除'}</div>
+          <div class="text-[11px] text-gray-400 mt-1">${d.excluded ? '本人访问（已扣除）' : '本人访问未排除'}</div>
         </div>
       </div>`;
 
