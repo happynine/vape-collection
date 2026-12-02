@@ -390,7 +390,33 @@
         </div>
         <div>
           <label class="block text-xs text-gray-400 mb-1">集团Logo</label>
-          <input id="groupLogo" type="text" placeholder="Logo图片地址" class="w-full px-3 py-2 rounded-lg bg-white/10 text-white border border-white/10 focus:outline-none focus:border-blue-400/50 text-sm" />
+          <div class="flex items-center gap-3 mb-2">
+            <div class="relative">
+              <div id="gLogoPreview" class="logo-fallback">?</div>
+              <button type="button" onclick="clearGroupLogo()" id="gLogoClearBtn" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center hover:bg-red-600 transition">×</button>
+            </div>
+            <div class="flex-1">
+              <div class="flex rounded-lg overflow-hidden border border-white/10 mb-2">
+                <button type="button" onclick="switchGroupLogoMode('url')" id="gLogoModeUrl" class="flex-1 px-2 py-1.5 text-xs font-medium bg-blue-500/30 text-blue-300 border-r border-white/10">输入地址</button>
+                <button type="button" onclick="switchGroupLogoMode('upload')" id="gLogoModeUpload" class="flex-1 px-2 py-1.5 text-xs font-medium bg-white/5 text-gray-400 border-r border-white/10">本地上传</button>
+                <button type="button" onclick="switchGroupLogoMode('clipboard')" id="gLogoModeClipboard" class="flex-1 px-2 py-1.5 text-xs font-medium bg-white/5 text-gray-400">粘贴板</button>
+              </div>
+              <div id="gLogoUrlArea">
+                <input id="gFormLogoUrl" type="text" placeholder="输入Logo图片地址" oninput="onGroupLogoUrlInput(event)" class="w-full px-3 py-2 rounded-lg bg-white/10 text-white border border-white/10 focus:outline-none focus:border-blue-400/50 text-sm" />
+              </div>
+              <div id="gLogoUploadArea" class="hidden">
+                <input type="file" accept="image/*" onchange="onGroupLogoChange(event)" class="w-full text-sm text-gray-400" />
+              </div>
+              <div id="gLogoClipboardArea" class="hidden">
+                <div id="gClipboardPasteZone" tabindex="0" class="w-full px-3 py-3 rounded-lg bg-white/5 border border-dashed border-white/20 text-center cursor-pointer flex flex-col items-center">
+                  <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                  <span class="text-xs">Ctrl+V 粘贴图片</span>
+                  <span class="text-[10px] text-gray-500 mt-0.5">或点击此区域后粘贴</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <input type="hidden" id="gFormLogoValue" />
         </div>
         <div>
           <label class="block text-xs text-gray-400 mb-1">旗下子品牌（从已有品牌中关联）</label>
@@ -994,6 +1020,16 @@
         }
       });
 
+      // Clipboard paste (group)
+      document.getElementById('gClipboardPasteZone').addEventListener('paste', handleGroupClipboardPaste);
+      document.addEventListener('paste', function(e) {
+        const gArea = document.getElementById('gLogoClipboardArea');
+        const gModal = document.getElementById('groupModal');
+        if (gArea && gModal && !gArea.classList.contains('hidden') && !gModal.classList.contains('hidden')) {
+          handleGroupClipboardPaste(e);
+        }
+      });
+
       // Build right side A-Z filter
       buildRightSideAZ();
 
@@ -1514,6 +1550,105 @@
       document.getElementById('logoClearBtn').classList.add('hidden');
     }
 
+    // ========== Logo helpers (Group) ==========
+    let gLogoBase64 = '';
+    const G_PASTE_TPL = '<svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg><span class="text-xs">Ctrl+V 粘贴图片</span><span class="text-[10px] text-gray-500 mt-0.5">或点击此区域后粘贴</span>';
+
+    function switchGroupLogoMode(mode) {
+      const urlBtn = document.getElementById('gLogoModeUrl'), uploadBtn = document.getElementById('gLogoModeUpload'), clipboardBtn = document.getElementById('gLogoModeClipboard');
+      const urlArea = document.getElementById('gLogoUrlArea'), uploadArea = document.getElementById('gLogoUploadArea'), clipboardArea = document.getElementById('gLogoClipboardArea');
+      const activeCls = 'flex-1 px-2 py-1.5 text-xs font-medium bg-blue-500/30 text-blue-300';
+      const inactiveCls = 'flex-1 px-2 py-1.5 text-xs font-medium bg-white/5 text-gray-400';
+      urlBtn.className = (mode === 'url' ? activeCls : inactiveCls) + ' border-r border-white/10';
+      uploadBtn.className = (mode === 'upload' ? activeCls : inactiveCls) + ' border-r border-white/10';
+      clipboardBtn.className = mode === 'clipboard' ? activeCls : inactiveCls;
+      urlArea.classList.toggle('hidden', mode !== 'url');
+      uploadArea.classList.toggle('hidden', mode !== 'upload');
+      clipboardArea.classList.toggle('hidden', mode !== 'clipboard');
+      if (mode === 'clipboard') document.getElementById('gClipboardPasteZone').focus();
+    }
+
+    function setGroupLogoPreview(src) {
+      const el = document.getElementById('gLogoPreview');
+      if (!el) return;
+      if (src) {
+        el.outerHTML = '<div id="gLogoPreview"><img src="' + escapeHtml(src) + '" class="w-12 h-12 rounded-lg object-contain bg-white" onerror="this.style.display=\'none\'" /></div>';
+        document.getElementById('gLogoClearBtn').classList.remove('hidden');
+      } else {
+        el.outerHTML = '<div id="gLogoPreview" class="logo-fallback">?</div>';
+        document.getElementById('gLogoClearBtn').classList.add('hidden');
+      }
+    }
+
+    function setGroupLogoValue(v) {
+      gLogoBase64 = '';
+      const raw = (v || '').trim();
+      document.getElementById('gFormLogoValue').value = raw;
+      const urlInput = document.getElementById('gFormLogoUrl');
+      if (raw.startsWith('data:')) {
+        gLogoBase64 = raw;
+        urlInput.value = '';
+        setGroupLogoPreview(raw);
+      } else if (raw) {
+        let display = raw;
+        if (raw.startsWith('logos/') && window.VapeDB && VapeDB.resolveLogo) display = VapeDB.resolveLogo(raw);
+        urlInput.value = display;
+        setGroupLogoPreview(display);
+      } else {
+        urlInput.value = '';
+        setGroupLogoPreview('');
+      }
+      const zone = document.getElementById('gClipboardPasteZone');
+      if (zone) zone.innerHTML = G_PASTE_TPL;
+      switchGroupLogoMode('url');
+    }
+
+    function onGroupLogoChange(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        gLogoBase64 = ev.target.result;
+        document.getElementById('gFormLogoUrl').value = '';
+        document.getElementById('gFormLogoValue').value = gLogoBase64;
+        setGroupLogoPreview(gLogoBase64);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function onGroupLogoUrlInput(e) {
+      const url = e.target.value.trim();
+      gLogoBase64 = '';
+      document.getElementById('gFormLogoValue').value = url;
+      setGroupLogoPreview(url);
+    }
+
+    function clearGroupLogo() {
+      gLogoBase64 = '';
+      document.getElementById('gFormLogoValue').value = '';
+      document.getElementById('gFormLogoUrl').value = '';
+      setGroupLogoPreview('');
+    }
+
+    function handleGroupClipboardPaste(e) {
+      const items = e.clipboardData && e.clipboardData.items; if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+          e.preventDefault();
+          const file = items[i].getAsFile();
+          const reader = new FileReader();
+          reader.onload = function(ev) {
+            gLogoBase64 = ev.target.result;
+            document.getElementById('gFormLogoUrl').value = '';
+            document.getElementById('gFormLogoValue').value = gLogoBase64;
+            setGroupLogoPreview(gLogoBase64);
+            const zone = document.getElementById('gClipboardPasteZone');
+            zone.innerHTML = '<svg class="w-5 h-5 mb-1 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span class="text-xs text-green-400">图片已粘贴</span>';
+          };
+          reader.readAsDataURL(file); return;
+        }
+      }
+    }
+
     // ========== OFFICIAL: Add/Edit Modal ==========
     function openAddModal() {
       document.getElementById('modalTitle').textContent = '添加品牌';
@@ -1714,7 +1849,7 @@
       document.getElementById('groupName').value = '';
       document.getElementById('groupDesc').value = '';
       document.getElementById('groupUrl').value = '';
-      document.getElementById('groupLogo').value = '';
+      setGroupLogoValue('');
       currentSubBrands = [];
       renderSelectedSubBrands();
       document.getElementById('groupModal').classList.remove('hidden');
@@ -1728,7 +1863,7 @@
       document.getElementById('groupName').value = group.name;
       document.getElementById('groupDesc').value = group.desc || '';
       document.getElementById('groupUrl').value = group.url || '';
-      document.getElementById('groupLogo').value = group.logo || '';
+      setGroupLogoValue(group.logo || '');
       currentSubBrands = (group.sub_brands || []).map(sb => ({...sb}));
       renderSelectedSubBrands();
       document.getElementById('groupModal').classList.remove('hidden');
@@ -1809,7 +1944,7 @@
       const name = document.getElementById('groupName').value.trim();
       const desc = document.getElementById('groupDesc').value.trim();
       const url = document.getElementById('groupUrl').value.trim();
-      const logo = document.getElementById('groupLogo').value.trim();
+      const logo = (gLogoBase64 || document.getElementById('gFormLogoValue').value || '').trim();
 
       if (!name) return;
 
