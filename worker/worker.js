@@ -525,6 +525,40 @@ export default {
   },
 };
 
+// 直读 GitHub 数据文件（不经 CDN，避免 jsdelivr / ghproxy 缓存导致的旧数据覆盖）
+async function readDataFiles(env, names) {
+  const token = env.GITHUB_TOKEN || '';
+  if (!token) return json({ ok: false, error: 'no_token' }, 500);
+  const OWNER = env.GITHUB_OWNER || 'happynine';
+  const REPO = env.GITHUB_REPO || 'vape-collection';
+  const BRANCH = env.GITHUB_BRANCH || 'main';
+  const allow = ['brands', 'shops', 'groups'];
+  const list = (Array.isArray(names) && names.length ? names : allow).filter(n => allow.includes(n));
+  const out = {};
+  await Promise.all(list.map(async (n) => {
+    try {
+      const r = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}/contents/data/${n}.json?ref=${BRANCH}&t=${Date.now()}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github.raw',
+            'User-Agent': 'vape-writer',
+            'Cache-Control': 'no-cache',
+          },
+        },
+      );
+      if (!r.ok) { out[n] = null; return; }
+      const txt = await r.text();
+      const parsed = JSON.parse(txt);
+      out[n] = Array.isArray(parsed) ? parsed : null;
+    } catch {
+      out[n] = null;
+    }
+  }));
+  return json({ ok: true, data: out, ts: Date.now() });
+}
+
 async function deviceAction(env, body) {
   const db = getDb(env);
   if (!db) return json({ ok: false, error: 'db_unavailable' }, 503);
@@ -596,6 +630,7 @@ async function handle(request, env) {
     if (body.action === 'ping') {
       return json({ ok: true, db: !!getDb(env), db_mode: env.DB ? 'binding' : (getDb(env) ? 'rest' : 'none'), ts: Date.now() });
     }
+    if (body.action === 'readall') return await readDataFiles(env, body.names);
     if (body.action === 'track') return await trackVisit(request, env, body);
     if (body.action === 'devices' || body.action === 'claim_device' || body.action === 'release_device') {
       return await deviceAction(env, body);

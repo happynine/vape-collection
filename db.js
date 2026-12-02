@@ -215,6 +215,33 @@
       memData.groups = readCache(LS_GROUPS);
       return { brands: memData.brands, shops: memData.shops, groups: memData.groups, cloud: false };
     }
+    // 1) 优先 Worker 直读：不经 CDN，页面看到的就是仓库里的最新内容
+    const w = await fetchFreshFromWorker(['brands', 'shops', 'groups']);
+    if (w && Array.isArray(w.brands) && Array.isArray(w.shops) && Array.isArray(w.groups)) {
+      const meta = readMeta();
+      const sets = [['brands', LS_BRANDS], ['shops', LS_SHOPS], ['groups', LS_GROUPS]];
+      for (const [name, lsKey] of sets) {
+        let data = w[name];
+        // 本地刚写、云端还没确认的记录补回来（防止刚加的条目瞬间消失）
+        const pids = protectedIds(name);
+        if (pids.length) {
+          const cloudIds = new Set(data.map(d => String(d.id)));
+          const extra = readCache(lsKey).filter(d => pids.includes(String(d.id)) && !cloudIds.has(String(d.id)));
+          if (extra.length) data = data.concat(extra);
+        }
+        memData[name] = data;
+        cloudLoaded[name] = true;
+        loadedFrom[name] = 'Worker 直读(实时)';
+        staleKept[name] = 0;
+        writeCache(lsKey, data);
+        meta[name] = { count: data.length, ts: Date.now() };
+      }
+      writeMeta(meta);
+      cloudOk = true;
+      return { brands: memData.brands, shops: memData.shops, groups: memData.groups, cloud: true };
+    }
+
+    // 2) 降级：公开 CDN 多源
     const [b, s, g] = await Promise.all([
       loadOne('brands', LS_BRANDS),
       loadOne('shops',   LS_SHOPS),
@@ -224,9 +251,37 @@
     return { brands: b.data, shops: s.data, groups: g.data, cloud: cloudOk };
   }
 
-  // 获取文件的最新 JSON（写入前调用，确保基于最新数据修改，防止删除复活）
-  // 走公开 CDN，无需 token
+  // 走 Worker 直读 GitHub（不经 CDN，避免 jsdelivr / ghproxy 缓存把旧数据当最新）
+  async function fetchFreshFromWorker(names) {
+    if (!CLOUD_WRITE) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch(WORKER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-App-Key': WORKER_KEY },
+        body: JSON.stringify({ action: 'readall', names }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (!d || !d.ok || !d.data) return null;
+      return d.data;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 获取文件的最新 JSON（写入前调用，确保基于最新数据修改，防止覆盖别人刚改的内容）
+  // 优先 Worker 直读（实时），失败才走公开 CDN
   async function fetchLatestFile(name) {
+    const w = await fetchFreshFromWorker([name]);
+    if (w && Array.isArray(w[name])) {
+      loadedFrom[name] = 'Worker 直读(实时)';
+      return w[name];
+    }
     const data = await fetchJSON(name, true);
     if (!Array.isArray(data)) throw new Error('CDN 返回非数组');
     return data;
@@ -333,12 +388,15 @@
           if (extra.length) cloudArray = cloudArray.concat(extra);
         }
         writeCache(lsKey, cloudArray);
+        memData[dataset] = cloudArray;   // 内存对齐云端，避免后续保存用旧快照覆盖
         updateStatusUI();
         return {
           ok: true,
           mode: 'cloud',
           unchanged: !!(lastCloud && lastCloud.unchanged && lastCloud.dataset === dataset),
           commitSha: lastCloud ? lastCloud.commitSha : '',
+          dataset,
+          data: cloudArray,
         };
       })
       .catch(e => {

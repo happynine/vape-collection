@@ -1163,9 +1163,25 @@
       el.classList.toggle('on');
     }
 
+    // 保存成功后，把页面内存数据对齐云端返回的版本，避免下一次保存用旧快照覆盖别人刚改的内容
+    function applyCloudData(dataset, arr) {
+      if (!Array.isArray(arr)) return;
+      if (dataset === 'brands') {
+        allBrands = arr;
+        buildLetterFilter(); renderBrands(); updateStatsBar();
+      } else if (dataset === 'shops') {
+        shopBrands = arr;
+        renderShopBrands(); updateStatsBar();
+      } else if (dataset === 'groups') {
+        groupData = arr;
+        renderGroups();
+      }
+    }
+
     function toastSaveResult(res, okText, noun) {
       if (!res) { showToast(okText); return; }
       if (res.mode === 'cloud') {
+        applyCloudData(res.dataset, res.data);
         if (res.unchanged) {
           showToast(`${noun}已提交，但云端内容没变化（这条可能本来就不在云端），刷新后可能还原`);
         } else {
