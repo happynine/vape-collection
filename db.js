@@ -255,7 +255,7 @@
   async function fetchFreshFromWorker(names) {
     if (!CLOUD_WRITE) return null;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
       const res = await fetch(WORKER_URL, {
         method: 'POST',
