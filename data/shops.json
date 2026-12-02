@@ -1136,5 +1136,16 @@
     "biz_type": "brand",
     "logo": "logos/brand_320.png",
     "rating": 0
+  },
+  {
+    "id": 1796181794907,
+    "name_en": "Wave Vue",
+    "name_cn": "",
+    "url": "https://provape.com/brands/wave",
+    "region": "",
+    "country": "",
+    "biz_type": "brand",
+    "logo": "logos/brand_783.png",
+    "rating": 0
   }
 ]
