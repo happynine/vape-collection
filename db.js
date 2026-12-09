@@ -421,7 +421,9 @@
       const parsed = parseDataURI(logo);
       if (!parsed) continue;
       const ext = MIME_EXT[parsed.mime] || 'png';
-      const relPath = `logos/${prefix}_${rec.id}.${ext}`;
+      // 文件名带版本后缀：换图后 URL 必变，避免浏览器/CDN 拿旧图
+      const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const relPath = `logos/${prefix}_${rec.id}_${stamp}.${ext}`;
       // blob 内容：base64 直接透传；非 base64 需重新编码为 base64
       let b64;
       if (parsed.isB64) {
