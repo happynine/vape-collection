@@ -289,7 +289,11 @@
     "url": "https://www.atomvapes.com/",
     "region": "",
     "level": 1,
-    "logo": "logos/brand_37.png"
+    "logo": "logos/brand_37.png",
+    "rating": 0,
+    "dead": true,
+    "product_type": "不限",
+    "company_location": "未知"
   },
   {
     "id": 38,
